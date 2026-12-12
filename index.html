@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Мой ИИ-агент</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f3f5f4;--fg:#15201e;--card:#fff;--mut:#5d6b68;--acc:#0f766e;--bd:#d6dedb;--u:#d5ede8;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1514;--fg:#e6eeec;--card:#172120;--mut:#8fa09c;--acc:#35d0bd;--bd:#263634;--u:#123833}}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--bd);background:var(--card)}
+header h1{font-size:16px;margin:0 auto 0 4px}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 11px;cursor:pointer}
+button.p{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:94%;padding:9px 12px;border-radius:14px;background:var(--card);border:1px solid var(--bd);overflow-wrap:anywhere;align-self:flex-start}
+.u{align-self:flex-end;background:var(--u)}
+.t{font-size:12px;color:var(--mut);padding:0 4px;align-self:flex-start}
+.pl{border-left:3px solid var(--acc)}
+.m button{margin:6px 6px 0 0}
+.m input{width:100%;margin-top:6px}
+footer{display:flex;gap:6px;align-items:flex-end;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--bd);background:var(--card)}
+textarea,input:not([type=checkbox]){font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;width:100%}
+footer textarea{flex:1;resize:none;max-height:140px;width:auto}
+#fl{padding:6px 10px 0;display:flex;gap:6px;flex-wrap:wrap}
+.ch{font-size:12px;background:var(--u);border-radius:99px;padding:3px 10px}
+#pn{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
+#pn[hidden]{display:none}
+.sh{background:var(--bg);width:100%;max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;overflow-wrap:anywhere}
+.cl{align-self:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+h2{margin:0;font-size:17px}
+a{color:var(--acc)}
+.on{background:#c62828!important;color:#fff!important}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:99px;z-index:9;max-width:90%}
+</style></head><body>
+<header><h1>Мой агент</h1><button onclick="newTask()" aria-label="Новая задача">✚</button><button onclick="P('sig')" aria-label="Сигналы">🔔</button><button onclick="P('w')" aria-label="Конкуренты">📡</button><button onclick="P('mem')" aria-label="Память">🧠</button><button onclick="P('set')" aria-label="Настройки">⚙️</button></header>
+<div id="log"></div><div id="fl"></div>
+<footer><button id="at" aria-label="Прикрепить">📎</button><input type="file" id="fi" multiple hidden accept="image/*,video/*,audio/*,.pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.html,.xml"><button id="mc" aria-label="Диктовка">🎤</button><textarea id="in" rows="1" placeholder="Задача для агента…"></textarea><button class="p" id="go" aria-label="Отправить">➤</button></footer>
+<div id="pn" hidden></div>
+<script>
+const $=s=>document.querySelector(s),el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e},
+ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},
+sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Память браузера заполнена')}},
+esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+xe=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])),
+md=s=>esc(s).replace(/^#{1,3} (.*)$/gm,'<b>$1</b>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[-*] /gm,'• ').replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>'),
+isN=v=>typeof v==='number'||/^-?\d+(\.\d+)?$/.test(v),
+hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h},
+conns=()=>{try{return JSON.parse(S.apis)}catch{return[]}},
+JINA='https://r.jina.ai/',MAMMOTH='https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.2/mammoth.browser.min.js',XLS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+let S={prov:'gemini',key:'',model:'gemini-3.5-flash',base:'https://openrouter.ai/api/v1',steps:10,check:false,apis:'[]',...ld('s2',{})},mem=ld('m',[]),W=ld('w',[]),SG=ld('g',[]),msgs=[],pend=[],busy=false,planEl=null,used=false;
+const L=$('#log');
+function toast(t){const d=el('div','toast',esc(t));document.body.append(d);setTimeout(()=>d.remove(),2600)}
+function say(r,h){const d=el('div','m'+(r==='u'?' u':''),h);L.append(d);L.scrollTop=1e9;return d}
+function info(t){L.append(el('div','t',esc(t)));L.scrollTop=1e9}
+function notify(t,b){navigator.vibrate?.([200,100,200]);toast(t);if(window.Notification&&Notification.permission==='granted'){navigator.serviceWorker?.ready.then(r=>r.showNotification(t,{body:b,icon:'icon-192.png'})).catch(()=>new Notification(t,{body:b}))}}
+function hello(){say('a','Привет! Я ваш личный агент. Опишите цель — составлю план, найду данные, подготовлю документ, прослежу за конкурентами или подам сигнал по купле/продаже. Файлы, фото и видео — 📎, голос — 🎤.')}
+function newTask(){msgs=[];L.innerHTML='';planEl=null;closeP();hello()}
+
+/* ---------- инструменты ---------- */
+const str={type:'string'},T=(name,description,properties,required=[])=>({name,description,input_schema:{type:'object',properties,required}});
+const TOOLS=[T('web_search','Поиск в интернете: вернёт краткую сводку и источники',{query:str},['query']),
+T('update_plan','Создать или обновить план задачи со статусами шагов',{steps:{type:'array',items:{type:'object',properties:{title:str,status:{type:'string',enum:['todo','doing','done','failed']}},required:['title','status']}}},['steps']),
+T('fetch_url','Прочитать веб-страницу по URL, вернуть текст',{url:str},['url']),
+T('call_api','HTTP-запрос к API. Если указан connection из настроек, url может быть относительным. headers и body — JSON-строки',{connection:str,url:str,method:str,headers:str,body:str},['url']),
+T('memory','Долговременная память: save, recall, forget',{action:{type:'string',enum:['save','recall','forget']},text:str},['action']),
+T('ask_user','Эскалация: задать вопрос пользователю и дождаться ответа',{question:str,options:{type:'array',items:str}},['question']),
+T('create_document','Создать файл. content — Markdown (для docx, pdf, md, txt); rows — двумерный массив (для xlsx, csv; формулы начинаются с =)',{format:{type:'string',enum:['pdf','docx','xlsx','csv','md','txt']},title:str,content:str,rows:{type:'array',items:{type:'array',items:str}}},['format','title']),
+T('watch','Отслеживание конкурентов и страниц: add, remove, list, check',{action:{type:'string',enum:['add','remove','list','check']},name:str,url:str,note:str},['action']),
+T('signal','Подать сигнал пользователю (уведомление и вибрация): buy, sell, hold, alert. Только анализ, не исполнение сделок',{kind:{type:'string',enum:['buy','sell','hold','alert']},subject:str,price:str,confidence:{type:'number'},reason:str},['kind','subject','reason'])];
+
+const sys=()=>`Ты — личный автономный ИИ-агент владельца (телефон). Сейчас: ${new Date().toLocaleString('ru')}.
+Цикл: цель → update_plan (3–7 шагов, обновляй статусы) → действия инструментами → самопроверка → итог.
+Инструменты: web_search и fetch_url (интернет), call_api (API${conns().length?': '+conns().map(c=>c.name).join(', '):''}), memory (сохраняй важные факты и предпочтения, в начале сверяйся с памятью), create_document (pdf, docx, xlsx, csv, md), watch (конкуренты), signal (сигналы купли/продажи/ожидания), ask_user (эскалация).
+Правила: не выдумывай данные; указывай источники, уверенность и допущения; прогнозы давай со сценариями. Перед итогом сверь результат с целью и исправь ошибки. Если данных не хватает, решение рискованно или необратимо, либо уверенность ниже 60% — спроси через ask_user. Ты не совершаешь платежи и переводы денег. Сигналы — аналитика, а не гарантия и не финансовая консультация. Отвечай на языке пользователя, кратко (экран телефона).
+Память:
+${mem.slice(-40).map(x=>'- '+x.t).join('\n')||'(пусто)'}`;
+
+function plan(st){if(!planEl||!planEl.isConnected){planEl=el('div','m pl');L.append(planEl)}planEl.innerHTML='<b>📋 План</b><br>'+st.map(s=>({todo:'○',doing:'◐',done:'✓',failed:'✗'}[s.status]||'○')+' '+esc(s.title)).join('<br>');L.scrollTop=1e9}
+function ask(q,opts){return new Promise(res=>{const d=say('a','<b>❓ '+esc(q)+'</b><br>');const fin=v=>{d.innerHTML='❓ '+esc(q)+'<br>➜ '+esc(v);res(v||'(нет ответа)')};(opts||[]).forEach(o=>{const b=el('button',0,esc(o));b.onclick=()=>fin(o);d.append(b)});const i=el('input');i.placeholder='Ответ…';const g=el('button','p','Ответить');g.onclick=()=>fin(i.value);d.append(i,g)})}
+async function scan(w){const t=(await(await fetch(JINA+w.url)).text()).slice(0,6000);if(w.txt==null){w.txt=t;w.h=hash(t)}else if(hash(t)!==w.h)w.nw=t}
+async function bg(){if(!W.length||!navigator.onLine)return;for(const w of W){try{const was=!!w.nw;await scan(w);if(w.nw&&!was)sig({kind:'alert',subject:w.name,reason:'Страница изменилась: '+w.url})}catch{}}sv('w',W)}
+function sig(s){SG.unshift({...s,ts:Date.now()});SG=SG.slice(0,100);sv('g',SG);notify(({buy:'🟢 Купить',sell:'🔴 Продать',hold:'🟡 Ждать'}[s.kind]||'🔔 Сигнал')+': '+s.subject,(s.price?s.price+' · ':'')+(s.reason||''))}
+
+/* ---------- файлы: свой zip, docx, xlsx ---------- */
+function crc(b){const t=crc.t||(crc.t=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0}));let r=-1;for(const x of b)r=t[(r^x)&255]^(r>>>8);return(r^-1)>>>0}
+function zip(f,type){const e=new TextEncoder(),P=[],C=[];let o=0;for(const[n,s]of Object.entries(f)){const nb=e.encode(n),d=e.encode(s),c=crc(d),h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(12,33,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);P.push(h.buffer,nb,d);const g=new DataView(new ArrayBuffer(46));g.setUint32(0,0x02014b50,true);g.setUint16(4,20,true);g.setUint16(6,20,true);g.setUint16(14,33,true);g.setUint32(16,c,true);g.setUint32(20,d.length,true);g.setUint32(24,d.length,true);g.setUint16(28,nb.length,true);g.setUint32(42,o,true);C.push(g.buffer,nb);o+=30+nb.length+d.length}
+const cs=C.reduce((a,b)=>a+b.byteLength,0),z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,C.length/2,true);z.setUint16(10,C.length/2,true);z.setUint32(12,cs,true);z.setUint32(16,o,true);return new Blob([...P,...C,z.buffer],{type})}
+const XH='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',RL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',CT='application/vnd.openxmlformats-officedocument.';
+function docx(m){const p=m.split('\n').map(l=>{const h=l.match(/^(#{1,3})\s+(.*)/);let b='',z='';if(h){z=`<w:sz w:val="${[36,30,26][h[1].length-1]}"/>`;b='<w:b/>';l=h[2]}else l=l.replace(/^[-*]\s+/,'• ');l=l.replace(/\*\*/g,'');return`<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:rPr>${b}${z}</w:rPr><w:t xml:space="preserve">${xe(l)}</w:t></w:r></w:p>`}).join('');
+return zip({'[Content_Types].xml':XH+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${CT}wordprocessingml.document.main+xml"/></Types>`,'_rels/.rels':XH+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${RL}/officeDocument" Target="word/document.xml"/></Relationships>`,'word/document.xml':XH+`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p}</w:body></w:document>`},CT+'wordprocessingml.document')}
+function xlsx(rows){const L2=i=>{let s='';for(i++;i;i=(i-1)/26|0)s=String.fromCharCode(65+(i-1)%26)+s;return s};
+const sd=rows.map((r,i)=>`<row r="${i+1}">`+r.map((v,j)=>{const a=L2(j)+(i+1);return isN(v)?`<c r="${a}"><v>${v}</v></c>`:typeof v==='string'&&v[0]==='='?`<c r="${a}"><f>${xe(v.slice(1))}</f></c>`:`<c r="${a}" t="inlineStr"><is><t>${xe(v??'')}</t></is></c>`}).join('')+'</row>').join('');
+return zip({'[Content_Types].xml':XH+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${CT}spreadsheetml.worksheet+xml"/></Types>`,'_rels/.rels':XH+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${RL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,'xl/workbook.xml':XH+`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${RL}"><sheets><sheet name="Лист1" sheetId="1" r:id="rId1"/></sheets></workbook>`,'xl/_rels/workbook.xml.rels':XH+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,'xl/worksheets/sheet1.xml':XH+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sd}</sheetData></worksheet>`},CT+'spreadsheetml.sheet')}
+function doc(i){const t=i.title||'Документ',f=i.format,nm=t.replace(/[^\wа-яё -]/gi,'').trim().slice(0,40)||'doc',m='# '+t+'\n\n'+(i.content||'');let b,n,pr;
+if(f==='docx'){b=docx(m);n=nm+'.docx'}else if(f==='xlsx'){b=xlsx(i.rows||[]);n=nm+'.xlsx'}
+else if(f==='csv'){b=new Blob(['\ufeff'+(i.rows||[]).map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'});n=nm+'.csv'}
+else if(f==='pdf'){pr=`<meta charset="utf-8"><title>${esc(t)}</title><style>body{font:14px/1.5 system-ui;max-width:780px;margin:24px auto;padding:0 16px}table{border-collapse:collapse}td{border:1px solid #999;padding:4px 8px}</style><h1>${esc(t)}</h1>${md(i.content||'')}${i.rows?'<table>'+i.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>':''}`}
+else{b=new Blob([m],{type:'text/plain'});n=nm+'.'+(f==='md'?'md':'txt')}
+const d=say('a','📄 <b>'+esc(t)+'</b><br>'),bt=el('button','p',pr?'Открыть и сохранить PDF':'Скачать '+f);
+bt.onclick=()=>{if(pr){const w=open('','_blank');w.document.write(pr);w.document.close();setTimeout(()=>w.print(),400)}else{const a=el('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}};d.append(bt);return'Документ создан, пользователь видит кнопку'}
+
+async function exec(n,i){try{
+if(n==='update_plan'){plan(i.steps);return'План обновлён'}
+if(n==='web_search')return await search(i.query);
+if(n==='fetch_url')return(await(await fetch(JINA+i.url)).text()).slice(0,12000);
+if(n==='call_api'){const c=conns().find(a=>a.name===i.connection)||{};let u=i.url;if(c.base&&!/^https?:/.test(u))u=c.base+u;const r=await fetch(u,{method:i.method||'GET',headers:{...c.headers,...sj(i.headers)},body:i.body});return r.status+' '+(await r.text()).slice(0,10000)}
+if(n==='memory'){const t=i.text||'';if(i.action==='save'){mem.push({t,d:Date.now()});sv('m',mem);return'Сохранено'}if(i.action==='forget'){mem=mem.filter(x=>!x.t.includes(t));sv('m',mem);return'Удалено'}return mem.filter(x=>x.t.includes(t)).map(x=>x.t).join('\n')||'Пусто'}
+if(n==='ask_user'){notify('Агенту нужен ваш ответ',i.question);return await ask(i.question,i.options)}
+if(n==='create_document')return doc(i);
+if(n==='signal'){sig(i);return'Сигнал подан'}
+if(n==='watch'){if(i.action==='add'){W.push({name:i.name,url:i.url,note:i.note||''});sv('w',W);return'Добавлено'}
+if(i.action==='remove'){W=W.filter(w=>w.name!==i.name);sv('w',W);return'Удалено'}
+if(i.action==='list')return JSON.stringify(W.map(w=>({name:w.name,url:w.url,note:w.note,changed:!!w.nw})));
+const o=[];for(const w of W.filter(w=>!i.name||w.name===i.name)){try{await scan(w);if(w.nw){o.push(w.name+': ИЗМЕНЕНИЕ\nБыло: '+w.txt.slice(0,2500)+'\nСтало: '+w.nw.slice(0,2500));w.txt=w.nw;w.h=hash(w.txt);delete w.nw}else o.push(w.name+': без изменений')}catch(e){o.push(w.name+': ошибка '+e.message)}}sv('w',W);return o.join('\n\n')||'Нет наблюдений'}
+return'Неизвестный инструмент'}catch(e){return'Ошибка: '+e.message}}
+
+/* ---------- ядро агента ---------- */
+async function jf(u,o){for(let k=0;k<3;k++){const r=await fetch(u,o);if(r.status!==429&&r.status!==503)return r;info('⏳ Лимит запросов, жду '+(k+1)*10+' с…');await new Promise(z=>setTimeout(z,(k+1)*10000))}return fetch(u,o)}
+const GU=m=>'https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',GH=()=>({'content-type':'application/json','x-goog-api-key':S.key}),sj=t=>{try{return JSON.parse(t||'{}')}catch{return{}}};
+const ADP={
+gemini:{
+ user:b=>({role:'user',parts:b.map(x=>x.type==='text'?{text:x.text}:{inlineData:{mimeType:x.mime,data:x.data}})}),
+ res:(c,o)=>[{role:'user',parts:c.map((x,i)=>({functionResponse:{id:x.id,name:x.name,response:{result:o[i]}}}))}],
+ async call(){const r=await jf(GU(S.model),{method:'POST',headers:GH(),body:JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:msgs,tools:[{functionDeclarations:TOOLS.map(t=>({name:t.name,description:t.description,parameters:t.input_schema}))}]})}),d=await r.json();if(!r.ok)throw Error(d.error?.message||r.status);const m=d.candidates?.[0]?.content;if(!m?.parts?.length)throw Error('Пустой ответ модели ('+(d.candidates?.[0]?.finishReason||d.promptFeedback?.blockReason||'?')+')');msgs.push(m);
+  return{text:m.parts.filter(p=>p.text&&!p.thought).map(p=>p.text).join(''),calls:m.parts.filter(p=>p.functionCall).map(p=>({id:p.functionCall.id,name:p.functionCall.name,args:p.functionCall.args||{}}))}}},
+openai:{
+ user:b=>({role:'user',content:b.map(x=>x.type==='text'?{type:'text',text:x.text}:{type:'image_url',image_url:{url:'data:'+x.mime+';base64,'+x.data}})}),
+ res:(c,o)=>c.map((x,i)=>({role:'tool',tool_call_id:x.id,content:o[i]})),
+ async call(){const r=await jf(S.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+S.key},body:JSON.stringify({model:S.model,messages:[{role:'system',content:sys()},...msgs],tools:TOOLS.map(t=>({type:'function',function:{name:t.name,description:t.description,parameters:t.input_schema}}))})}),d=await r.json();if(!r.ok)throw Error(d.error?.message||r.status);const m=d.choices?.[0]?.message;if(!m)throw Error('Пустой ответ модели');const tc=m.tool_calls||[];msgs.push(tc.length?{role:'assistant',content:m.content||'',tool_calls:tc}:{role:'assistant',content:m.content||''});
+  return{text:m.content||'',calls:tc.map(t=>({id:t.id,name:t.function.name,args:sj(t.function.arguments)}))}}}};
+const AD=()=>ADP[S.prov]||ADP.gemini;
+async function gsearch(q){const r=await jf(GU(S.model),{method:'POST',headers:GH(),body:JSON.stringify({contents:[{role:'user',parts:[{text:q}]}],tools:[{google_search:{}}]})}),d=await r.json();if(!r.ok)throw Error(d.error?.message||r.status);const c=d.candidates?.[0];return(c?.content?.parts||[]).map(p=>p.text||'').join('')+'\nИсточники:\n'+(c?.groundingMetadata?.groundingChunks||[]).map(g=>(g.web?.title||'')+' '+(g.web?.uri||'')).join('\n')}
+async function search(q){if(S.prov==='gemini'){try{return await gsearch(q)}catch(e){info('Поиск Google недоступен, использую запасной')}}return(await(await fetch(JINA+'https://html.duckduckgo.com/html/?q='+encodeURIComponent(q))).text()).slice(0,9000)}
+async function loop(show=true){let out='';for(let k=0;k<S.steps;k++){const d=await AD().call();
+ if(d.text.trim()){out+=d.text+'\n';if(show)say('a',md(d.text))}
+ for(const c of d.calls)if(c.name==='web_search')info('🔎 '+(c.args.query||''));else if(c.name!=='update_plan')info('🔧 '+c.name);
+ if(!d.calls.length)return out;
+ used=true;const o=[];for(const c of d.calls)o.push(String(await exec(c.name,c.args)).slice(0,12000));msgs.push(...AD().res(d.calls,o))}
+ info('⏸ Лимит шагов. Напишите «продолжай»');return out}
+async function send(txt){txt=(txt??$('#in').value).trim();if((!txt&&!pend.length)||busy)return;if(!S.key){toast('Сначала введите API-ключ');return P('set')}
+busy=true;$('#go').disabled=true;const base=msgs.length,c=[...pend.flatMap(f=>f.blocks),{type:'text',text:txt||'Проанализируй вложения'}];
+say('u',esc(txt)+pend.map(f=>'<br>📎 '+esc(f.name)).join(''));$('#in').value='';$('#in').style.height='auto';pend=[];drawF();planEl=null;used=false;msgs.push(AD().user(c));
+try{await loop();if(S.check&&used){msgs.push(AD().user([{type:'text',text:'Самопроверка: сверь свой ответ с задачей и данными инструментов. Найдёшь ошибку или пробел — исправь и дай исправленный итог. Если всё верно, ответь одним словом: OK'}]));const o=await loop(false);if(!/^\W*ok\W*$/i.test(o.trim()))say('a','🔁 <b>После самопроверки</b><br>'+md(o))}}
+catch(e){msgs.length=base;say('a','⚠️ '+esc(e.message)+(/429|quota|rate|exhaust|limit/i.test(e.message)?'<br>Похоже, исчерпан лимит бесплатного тарифа. Подождите или смените модель в ⚙️.':''))}
+busy=false;$('#go').disabled=false}
+
+/* ---------- ввод: файлы, голос ---------- */
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)}),
+lib=u=>new Promise((r,j)=>{const s=el('script');s.src=u;s.onload=r;s.onerror=()=>j(Error('Нет сети для загрузки модуля'));document.head.append(s)});
+function shot(s,w,h){const k=Math.min(1,1280/Math.max(w,h)),c=el('canvas');c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(s,0,0,c.width,c.height);return{type:'img',mime:'image/jpeg',data:c.toDataURL('image/jpeg',.8).split(',')[1]}}
+const img=f=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(shot(i,i.naturalWidth,i.naturalHeight));i.onerror=()=>rej(Error('Не открылось изображение'));i.src=URL.createObjectURL(f)});
+async function frames(f){const v=el('video');v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(f);await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(Error('Видео не открылось'))});const o=[];for(const p of[.1,.35,.6,.85]){v.currentTime=v.duration*p;await new Promise(r=>v.onseeked=r);o.push(shot(v,v.videoWidth,v.videoHeight))}return o}
+async function addFile(f){const t=f.type,n=f.name.toLowerCase(),bl=[];try{
+if(t.startsWith('image/'))bl.push(await img(f));
+else if(t.startsWith('video/')){if(S.prov==='gemini'&&f.size<1.3e7)bl.push({type:'file',mime:t,data:await b64(f)});else bl.push({type:'text',text:'[Видео '+f.name+': ниже 4 кадра]'},...await frames(f))}
+else if(t.startsWith('audio/')){if(S.prov!=='gemini')return toast('Аудио понимает только Gemini. Продиктуйте через 🎤');if(f.size>1.3e7)return toast('Аудио больше 13 МБ');bl.push({type:'file',mime:t,data:await b64(f)})}
+else if(t==='application/pdf'){if(S.prov!=='gemini')return toast('PDF читает только Gemini');if(f.size>1.3e7)return toast('PDF больше 13 МБ');bl.push({type:'file',mime:t,data:await b64(f)})}
+else if(/\.docx$/.test(n)){await lib(MAMMOTH);bl.push({type:'text',text:'[Документ '+f.name+']\n'+(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value.slice(0,60000)})}
+else if(/\.xlsx?$/.test(n)){await lib(XLS);const w=XLSX.read(await f.arrayBuffer());bl.push({type:'text',text:('[Таблица '+f.name+']\n'+w.SheetNames.map(s=>'## '+s+'\n'+XLSX.utils.sheet_to_csv(w.Sheets[s])).join('\n')).slice(0,60000)})}
+else bl.push({type:'text',text:'[Файл '+f.name+']\n'+(await f.text()).slice(0,60000)});
+pend.push({name:f.name,blocks:bl});drawF()}catch(e){toast(e.message)}}
+function drawF(){$('#fl').innerHTML=pend.map((f,i)=>`<span class="ch">${esc(f.name)} <b onclick="pend.splice(${i},1);drawF()">✕</b></span>`).join('')}
+function mic(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return toast('Диктовка не поддерживается');const r=new R(),b=$('#mc');r.lang='ru-RU';r.onresult=e=>{const i=$('#in');i.value+=(i.value?' ':'')+e.results[0][0].transcript};r.onend=()=>b.classList.remove('on');r.onerror=()=>toast('Нет доступа к микрофону');r.start();b.classList.add('on')}
+
+/* ---------- панели ---------- */
+const closeP=()=>$('#pn').hidden=true,KN={buy:'🟢 Купить',sell:'🔴 Продать',hold:'🟡 Ждать'};
+function P(t){let h='';
+if(t==='sig')h='<h2>🔔 Сигналы</h2>'+(SG.map(s=>`<div class="c"><b>${KN[s.kind]||'🔔'} ${esc(s.subject)}</b> ${s.price?esc(s.price):''}<br>${esc(s.reason||'')}${s.confidence?'<br><small>уверенность '+esc(s.confidence)+'%</small>':''}<br><small>${new Date(s.ts).toLocaleString('ru')}</small></div>`).join('')||'<p class="t">Пока пусто. Попросите агента следить за ценой или рынком.</p>')+'<button onclick="SG=[];sv(\'g\',SG);P(\'sig\')">Очистить</button>';
+if(t==='w')h='<h2>📡 Конкуренты и источники</h2>'+(W.map((w,i)=>`<div class="c"><b>${esc(w.name)}</b> ${w.nw?'🟠 изменилось':''}<br><small>${esc(w.url)}</small><br><button onclick="W.splice(${i},1);sv('w',W);P('w')">Удалить</button></div>`).join('')||'<p class="t">Добавьте страницу конкурента — агент сообщит об изменениях, пока приложение открыто.</p>')+'<input id="wn" placeholder="Название"><input id="wu" type="url" placeholder="https://…"><button onclick="addW()">Добавить</button><button class="p" onclick="chk()">Проверить через агента</button>';
+if(t==='mem')h='<h2>🧠 Память агента</h2>'+(mem.map((m,i)=>`<div class="c">${esc(m.t)}<br><button onclick="mem.splice(${i},1);sv('m',mem);P('mem')">Удалить</button></div>`).join('')||'<p class="t">Пока пусто. Агент сам сохраняет важное.</p>')+'<input id="mi" placeholder="Факт или предпочтение"><button class="p" onclick="addM()">Добавить</button>';
+if(t==='set')h=`<h2>⚙️ Настройки</h2><label>Провайдер<select id="sp" onchange="provChg()"><option value="gemini" ${S.prov==='gemini'?'selected':''}>Google Gemini (бесплатно)</option><option value="openai" ${S.prov==='openai'?'selected':''}>OpenRouter или другой OpenAI-совместимый</option></select></label><p class="t" id="sh"></p><label>API-ключ (хранится только в этом телефоне)<input id="sk" type="password" value="${esc(S.key)}"></label><label>Модель<input id="sm" value="${esc(S.model)}"></label><label id="sbl">Адрес API<input id="sb" value="${esc(S.base)}"></label><label>Макс. шагов за задачу<input id="ss" type="number" value="${S.steps}"></label><label><span><input id="sc" type="checkbox" ${S.check?'checked':''}> Самопроверка (расходует лишние запросы)</span></label><label>API-подключения (JSON: name, base, headers)<textarea id="sa" rows="4">${esc(S.apis)}</textarea></label><button class="p" onclick="saveS()">Сохранить</button><button onclick="Notification.requestPermission().then(()=>toast('Готово'))">Разрешить уведомления</button>`;
+const p=$('#pn');p.innerHTML='<div class="sh"><button class="cl" onclick="closeP()">✕</button>'+h+'</div>';p.hidden=false;if(t==='set')provHint()}
+function addW(){const n=$('#wn').value.trim(),u=$('#wu').value.trim();if(n&&u){W.push({name:n,url:u,note:''});sv('w',W);bg()}P('w')}
+function addM(){const v=$('#mi').value.trim();if(v){mem.push({t:v,d:Date.now()});sv('m',mem)}P('mem')}
+function chk(){closeP();send('Проверь все наблюдения (watch, action check), сравни изменения, сделай выводы и при значимых изменениях подай сигнал')}
+const PV={gemini:{m:'gemini-3.5-flash',h:'Бесплатный ключ: aistudio.google.com/apikey. По списку Google, недоступен в России и Беларуси. На бесплатном тарифе Google может использовать ваши запросы для улучшения своих продуктов. Если упрётесь в лимит, попробуйте модель gemini-3.1-flash-lite.'},openai:{m:'openrouter/free',b:'https://openrouter.ai/api/v1',h:'Бесплатный ключ: openrouter.ai/keys. Бесплатные модели (с суффиксом :free) дают до 50 запросов в день. Адрес можно заменить на другой OpenAI-совместимый сервис. Файлы PDF и аудио в этом режиме не читаются.'}};
+function provHint(){const p=$('#sp').value;$('#sh').textContent=PV[p].h;$('#sbl').style.display=p==='openai'?'':'none'}
+function provChg(){const p=$('#sp').value;$('#sm').value=PV[p].m;if(PV[p].b)$('#sb').value=PV[p].b;$('#sk').value='';provHint()}
+function saveS(){try{JSON.parse($('#sa').value||'[]')}catch{return toast('JSON подключений некорректен')}const p=$('#sp').value;S={...S,prov:p,key:$('#sk').value.trim(),model:$('#sm').value.trim()||PV[p].m,base:$('#sb').value.trim()||PV.openai.b,steps:+$('#ss').value||10,check:$('#sc').checked,apis:$('#sa').value||'[]'};sv('s2',S);closeP();toast('Сохранено')}
+
+$('#go').onclick=()=>send();$('#at').onclick=()=>$('#fi').click();$('#fi').onchange=e=>{[...e.target.files].forEach(addFile);e.target.value=''};$('#mc').onclick=mic;
+$('#in').oninput=e=>{const t=e.target;t.style.height='auto';t.style.height=Math.min(t.scrollHeight,140)+'px'};
+hello();if(!S.key)P('set');
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+setTimeout(bg,3000);setInterval(bg,18e5);
+</script></body></html>
